@@ -1,0 +1,151 @@
+name: tia-replay
+# Replays FalkorDB/FalkorDB merges through two versions of the Auryn test selection:
+#   old = auryn-test-impact v1.14.1 + Auryn 1.15.1, new = v1.16.4 + Auryn 1.15.4
+# For each merge S (first parent P = main before it, second = the PR head): record main's graph at
+# G (lag 0: P; lag 2: P~2) from the flow LCOVs FalkorDB's rust-push run uploaded for G, then run the
+# action's selection as the pull_request event would on S, and apply FalkorDB's own rules
+# ("Changes that need every flow test", "Pick the scope") to get the flow files that would run.
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        sha:
+          - 02cd6f7756d09065250866ace6d1a5e87e36683b
+          - 97cad3ee8b22b62e237144c76eb554ee1fad7cec
+          - bd07303acd2973b2be7f3f60b86f8e1ec23665ce
+          - 0d9eabb9572456ff5b4fcdaa0649f326b8b3cecc
+          - 1467874018ef041d427ba9334e68b3b7ea1381e1
+          - 708a5683c1c195e2243a6867bd8d266f3d3424ee
+          - a4614c04e1fed116b6cdcb16a9efe51b00d01e60
+          - 62ca4ef5dba64abed509dc51301f96ce4065f1fa
+          - bc1bc6ffd6523ec81bc27eb49b4b229d83827ec4
+          - 36016c9fc35ef08d7ff5324315162db8a87a06ed
+          - f89a2402a841afc7bedce4fc8d6d110b18db450a
+          - ecfbb42757e644fcedce3c0157ab2c2ba4821e02
+          - afe47e0e0d1e3ad31888b7a04e14dda076f644ba
+          - f6250f95577a7130043dfe9770d806cea506560c
+        arm: [old, new]
+        lag: [0, 2]
+        include:
+          - arm: old
+            action: 73802441b60f94bba402fc6da5930df55cd0af6a
+            auryn: "1.15.1"
+          - arm: new
+            action: 30e2615693af3072fb6561af2811169568c05f7c
+            auryn: "1.15.4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: FalkorDB/FalkorDB
+          ref: ${{ matrix.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: fdb
+      - uses: actions/checkout@v4
+        with:
+          repository: FalkorDB/auryn-test-impact
+          ref: ${{ matrix.action }}
+          persist-credentials: false
+          path: act
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+          version: "0.12.1"
+      - name: Replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          S: ${{ matrix.sha }}
+          ARM: ${{ matrix.arm }}
+          LAG: ${{ matrix.lag }}
+          AURYN: ${{ matrix.auryn }}
+        run: |
+          set -euo pipefail
+          ACT=$GITHUB_WORKSPACE/act
+          cd "$GITHUB_WORKSPACE/fdb"
+          git config user.email replay@example.com; git config user.name replay
+          P=$(git rev-parse "$S^1"); H=$(git rev-parse "$S^2"); G=$(git rev-parse "$P~$LAG")
+          echo "S=$S P=$P H=$H G=$G"
+          run=$(gh api "repos/FalkorDB/FalkorDB/actions/runs?head_sha=$G&event=push&per_page=50" \
+                -q '[.workflow_runs[] | select(.path == ".github/workflows/rust-push.yml")][0].id')
+          echo "rust-push run for G: $run"
+          LCOV=$RUNNER_TEMP/lcov; mkdir -p "$RUNNER_TEMP/raw" "$LCOV"
+          gh run download "$run" -R FalkorDB/FalkorDB -p 'auryn-lcov-*' -D "$RUNNER_TEMP/raw"
+          find "$RUNNER_TEMP/raw" -name '*.info' -exec cp {} "$LCOV/" \;
+          echo "LCOV files: $(ls "$LCOV" | wc -l)"
+
+          git checkout -q "$G"
+          PY=python3 VERSION=$AURYN WHEELS= LANGUAGES= EMBEDDED=true GITHUB_OUTPUT=$RUNNER_TEMP/inst.out bash "$ACT/scripts/install.sh"
+          plugins=$(sed -n 's/^plugins=//p' "$RUNNER_TEMP/inst.out")
+          phase() {  # $1 = dir name; the rest: VAR=value overrides
+            local rt=$RUNNER_TEMP/$1; shift
+            mkdir -p "$rt/auryn-bin"; ln -sfn "$RUNNER_TEMP/auryn-venv" "$rt/auryn-venv"
+            ln -sf "$RUNNER_TEMP/auryn-venv/bin/auryn" "$rt/auryn-bin/auryn"
+            : > "$rt/out"
+            local rc=0
+            env PATH="$rt/auryn-bin:$PATH" RUNNER_TEMP="$rt" GITHUB_OUTPUT="$rt/out" GITHUB_STEP_SUMMARY="$rt/summary" \
+              GITHUB_ACTION_PATH="$ACT" GITHUB_EVENT_PATH=/dev/null \
+              FDB_HOST= FDB_PORT=6379 FDB_USER= FDB_PASS= FDB_SSL=false GRAPH=FalkorDB/FalkorDB \
+              GRAPH_DIR="$RUNNER_TEMP/graph" TTL=7d RUNNERS=flow JOBS= SELECTION_TIMEOUT=15 FULL_RECORDING=any \
+              DEFAULT_BRANCH=main GITHUB_REPOSITORY=FalkorDB/FalkorDB GITHUB_REF=refs/heads/main \
+              TOKEN="$GH_TOKEN" COMMENT=false SHARD= SHARD_ARGS= MERGE= SHARDS= TELEMETRY=off \
+              FLOW_LCOV_DIR="$LCOV" AURYN_LANGUAGES="$plugins" AURYN_RUNNERS=flow "$@" \
+              bash "$ACT/scripts/run.sh" > "$rt/log" 2>&1 || rc=$?
+            AURYN_HOME="$rt/auryn-home" "$RUNNER_TEMP/auryn-venv/bin/auryn" stop >/dev/null 2>&1 || true
+            echo "== $1 rc=$rc"; tail -n 40 "$rt/log"; echo "-- outputs"; cat "$rt/out"
+            return $rc
+          }
+          phase push EVENT=push EVENT_ACTION= RUN_ALL_ABOVE=0 PR= BASE_SHA= PR_HEAD_SHA= GITHUB_SHA="$G"
+          test -f "$RUNNER_TEMP/graph/store.db"
+
+          git checkout -q "$S"
+          rc=0
+          phase pr EVENT=pull_request EVENT_ACTION=synchronize RUN_ALL_ABOVE=100000 PR=1 \
+            BASE_SHA="$P" PR_HEAD_SHA="$H" GITHUB_SHA="$S" || rc=$?
+          out=$RUNNER_TEMP/pr/out
+          runall=$(sed -n 's/^run-all=//p' "$out" | tail -1)
+          testsfile=$(sed -n 's/^tests-file=//p' "$out" | tail -1)
+          summary=$(sed -n 's/^summary=//p' "$out" | tail -1)
+
+          # FalkorDB's own rules (as in _ci-pipeline.yml on main), the same for both arms
+          git diff --name-only "$P" "$S" > "$RUNNER_TEMP/changed.txt"
+          FORCE='^(\.github/workflows/(rust-pr|build-toolchain|_[^/]*)\.yml$|\.github/actions/|build/|deps/|native-deps/|tests/infra/|tests/ledger/|tests/requirements[^/]*\.txt$|flow\.sh$|\.gitmodules$|\.dockerignore$|rust-toolchain(\.toml)?$|\.cargo/)|(^|/)(Cargo\.(toml|lock)|build\.rs)$'
+          python3 tests/flow/test_matrix_split.py --list > "$RUNNER_TEMP/flow-files.txt"
+          hit=$( { grep -E "$FORCE" "$RUNNER_TEMP/changed.txt" || true
+                   grep -E '^tests/flow/' "$RUNNER_TEMP/changed.txt" | grep -vxFf "$RUNNER_TEMP/flow-files.txt" || true
+                   grep -E '^tests/[^/]+\.py$' "$RUNNER_TEMP/changed.txt" | grep -vE '^tests/test_[^/]*\.py$' || true; } | head -5 | tr '\n' ' ')
+          : > "$RUNNER_TEMP/selected.txt"
+          if [ -n "$hit" ]; then scope="all"; reason="workflow rule: $hit"
+          elif [ "$rc" != 0 ]; then scope="all"; reason="action step failed (rc=$rc)"
+          elif [ "$runall" = true ] || [ -z "$testsfile" ] || [ ! -f "$testsfile" ]; then scope="all"; reason="auryn: $summary"
+          else
+            { grep -E '^tests/flow/[^:]*\.py$' "$testsfile" || true
+              git diff --diff-filter=AR --name-only "$P" "$S" | grep -E '^tests/flow/test_[^/]*\.py$' || true
+            } | sort -u > "$RUNNER_TEMP/selected.txt"
+            scope="selected"; reason="auryn: $summary"
+          fi
+          # the raw auryn selection too (before FalkorDB's rules)
+          raw="$RUNNER_TEMP/raw-selection.txt"; : > "$raw"
+          [ -n "$testsfile" ] && [ -f "$testsfile" ] && cp "$testsfile" "$raw"
+          mkdir -p "$RUNNER_TEMP/result"
+          jq -n --arg sha "$S" --arg arm "$ARM" --arg lag "$LAG" --arg scope "$scope" --arg reason "$reason" \
+                --arg runall "$runall" --arg total "$(wc -l < "$RUNNER_TEMP/flow-files.txt")" \
+                --rawfile sel "$RUNNER_TEMP/selected.txt" --rawfile raw "$raw" \
+                '{sha:$sha, arm:$arm, lag:($lag|tonumber), scope:$scope, reason:$reason, run_all:$runall,
+                  flow_total:($total|tonumber), files:($sel|split("\n")|map(select(.!=""))),
+                  raw:($raw|split("\n")|map(select(.!="")))}' > "$RUNNER_TEMP/result/r.json"
+          cat "$RUNNER_TEMP/result/r.json"
+          cp "$RUNNER_TEMP/pr/log" "$RUNNER_TEMP/result/pr.log"; cp "$RUNNER_TEMP/push/log" "$RUNNER_TEMP/result/push.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r-${{ matrix.sha }}-${{ matrix.arm }}-${{ matrix.lag }}
+          path: ${{ runner.temp }}/result
+          if-no-files-found: ignore
