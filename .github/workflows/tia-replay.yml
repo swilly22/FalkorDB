@@ -72,12 +72,24 @@ jobs:
           cd "$GITHUB_WORKSPACE/fdb"
           git config user.email replay@example.com; git config user.name replay
           # S is a squash merge: H stands for the PR head (S itself), M for GitHub's merge commit of it onto P
-          P=$(git rev-parse "$S^1"); H=$S; G=$(git rev-parse "$P~$LAG")
+          P=$(git rev-parse "$S^1"); H=$S
           M=$(git commit-tree "$S^{tree}" -p "$P" -p "$S" -m "Merge $S into $P")
-          echo "S=$S P=$P M=$M G=$G"
-          run=$(gh api "repos/FalkorDB/FalkorDB/actions/runs?head_sha=$G&event=push&per_page=50" \
-                -q '[.workflow_runs[] | select(.path == ".github/workflows/rust-push.yml")][0].id')
-          echo "rust-push run for G: $run"
+          # G: the newest main commit at least LAG merges before P whose rust-push run uploaded the
+          # flow LCOVs (rust-push cancels a run a newer push overtakes: main's graph then lags too)
+          G=""; run=""; i=0
+          for c in $(git rev-list --first-parent -n 20 "$P"); do
+            if [ "$i" -ge "$LAG" ]; then
+              for r in $(gh api "repos/FalkorDB/FalkorDB/actions/runs?head_sha=$c&event=push&per_page=50"                     -q '.workflow_runs[] | select(.path == ".github/workflows/rust-push.yml") | .id'); do
+                n=$(gh api "repos/FalkorDB/FalkorDB/actions/runs/$r/artifacts?per_page=100" -q '[.artifacts[] | select(.name | startswith("auryn-lcov-")) | select(.expired | not)] | length')
+                if [ "$n" -gt 100 ]; then G=$c; run=$r; break; fi
+              done
+              [ -n "$G" ] && break
+            fi
+            i=$((i + 1))
+          done
+          [ -n "$G" ] || { echo "no recorded main commit found"; exit 1; }
+          LAGREAL=$i
+          echo "S=$S P=$P M=$M G=$G (lag $LAGREAL) run=$run"
           LCOV=$RUNNER_TEMP/lcov; mkdir -p "$RUNNER_TEMP/raw" "$LCOV"
           gh run download "$run" -R FalkorDB/FalkorDB -p 'auryn-lcov-*' -D "$RUNNER_TEMP/raw"
           find "$RUNNER_TEMP/raw" -name '*.info' -exec cp {} "$LCOV/" \;
@@ -137,10 +149,10 @@ jobs:
           raw="$RUNNER_TEMP/raw-selection.txt"; : > "$raw"
           [ -n "$testsfile" ] && [ -f "$testsfile" ] && cp "$testsfile" "$raw"
           mkdir -p "$RUNNER_TEMP/result"
-          jq -n --arg sha "$S" --arg arm "$ARM" --arg lag "$LAG" --arg scope "$scope" --arg reason "$reason" \
+          jq -n --arg sha "$S" --arg arm "$ARM" --arg lag "$LAG" --arg lagreal "$LAGREAL" --arg g "$G" --arg scope "$scope" --arg reason "$reason" \
                 --arg runall "$runall" --arg total "$(wc -l < "$RUNNER_TEMP/flow-files.txt")" \
                 --rawfile sel "$RUNNER_TEMP/selected.txt" --rawfile raw "$raw" \
-                '{sha:$sha, arm:$arm, lag:($lag|tonumber), scope:$scope, reason:$reason, run_all:$runall,
+                '{sha:$sha, arm:$arm, lag:($lag|tonumber), lag_real:($lagreal|tonumber), graph_commit:$g, scope:$scope, reason:$reason, run_all:$runall,
                   flow_total:($total|tonumber), files:($sel|split("\n")|map(select(.!=""))),
                   raw:($raw|split("\n")|map(select(.!="")))}' > "$RUNNER_TEMP/result/r.json"
           cat "$RUNNER_TEMP/result/r.json"
