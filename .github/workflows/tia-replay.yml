@@ -17,23 +17,32 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        sha:
-          - 02cd6f7756d09065250866ace6d1a5e87e36683b
-          - 97cad3ee8b22b62e237144c76eb554ee1fad7cec
-          - bd07303acd2973b2be7f3f60b86f8e1ec23665ce
-          - 0d9eabb9572456ff5b4fcdaa0649f326b8b3cecc
-          - 1467874018ef041d427ba9334e68b3b7ea1381e1
-          - 708a5683c1c195e2243a6867bd8d266f3d3424ee
-          - a4614c04e1fed116b6cdcb16a9efe51b00d01e60
-          - 62ca4ef5dba64abed509dc51301f96ce4065f1fa
-          - bc1bc6ffd6523ec81bc27eb49b4b229d83827ec4
-          - 36016c9fc35ef08d7ff5324315162db8a87a06ed
-          - f89a2402a841afc7bedce4fc8d6d110b18db450a
-          - ecfbb42757e644fcedce3c0157ab2c2ba4821e02
-          - afe47e0e0d1e3ad31888b7a04e14dda076f644ba
-          - f6250f95577a7130043dfe9770d806cea506560c
         arm: [old, new]
-        lag: [0, 2]
+        case:
+          - { sha: 02cd6f7756d09065250866ace6d1a5e87e36683b, lag: 0, g: 97cad3ee8b22b62e237144c76eb554ee1fad7cec, lagreal: 1 }
+          - { sha: 02cd6f7756d09065250866ace6d1a5e87e36683b, lag: 2, g: bd07303acd2973b2be7f3f60b86f8e1ec23665ce, lagreal: 2 }
+          - { sha: 97cad3ee8b22b62e237144c76eb554ee1fad7cec, lag: 0, g: bd07303acd2973b2be7f3f60b86f8e1ec23665ce, lagreal: 0 }
+          - { sha: 97cad3ee8b22b62e237144c76eb554ee1fad7cec, lag: 2, g: 1467874018ef041d427ba9334e68b3b7ea1381e1, lagreal: 2 }
+          - { sha: bd07303acd2973b2be7f3f60b86f8e1ec23665ce, lag: 0, g: 0d9eabb9572456ff5b4fcdaa0649f326b8b3cecc, lagreal: 0 }
+          - { sha: bd07303acd2973b2be7f3f60b86f8e1ec23665ce, lag: 2, g: 708a5683c1c195e2243a6867bd8d266f3d3424ee, lagreal: 2 }
+          - { sha: 0d9eabb9572456ff5b4fcdaa0649f326b8b3cecc, lag: 0, g: 1467874018ef041d427ba9334e68b3b7ea1381e1, lagreal: 0 }
+          - { sha: 0d9eabb9572456ff5b4fcdaa0649f326b8b3cecc, lag: 2, g: a4614c04e1fed116b6cdcb16a9efe51b00d01e60, lagreal: 2 }
+          - { sha: 1467874018ef041d427ba9334e68b3b7ea1381e1, lag: 0, g: 708a5683c1c195e2243a6867bd8d266f3d3424ee, lagreal: 0 }
+          - { sha: 1467874018ef041d427ba9334e68b3b7ea1381e1, lag: 2, g: 62ca4ef5dba64abed509dc51301f96ce4065f1fa, lagreal: 2 }
+          - { sha: 708a5683c1c195e2243a6867bd8d266f3d3424ee, lag: 0, g: a4614c04e1fed116b6cdcb16a9efe51b00d01e60, lagreal: 0 }
+          - { sha: 708a5683c1c195e2243a6867bd8d266f3d3424ee, lag: 2, g: bc1bc6ffd6523ec81bc27eb49b4b229d83827ec4, lagreal: 2 }
+          - { sha: a4614c04e1fed116b6cdcb16a9efe51b00d01e60, lag: 0, g: 62ca4ef5dba64abed509dc51301f96ce4065f1fa, lagreal: 0 }
+          - { sha: a4614c04e1fed116b6cdcb16a9efe51b00d01e60, lag: 2, g: 36016c9fc35ef08d7ff5324315162db8a87a06ed, lagreal: 2 }
+          - { sha: 62ca4ef5dba64abed509dc51301f96ce4065f1fa, lag: 0, g: bc1bc6ffd6523ec81bc27eb49b4b229d83827ec4, lagreal: 0 }
+          - { sha: 62ca4ef5dba64abed509dc51301f96ce4065f1fa, lag: 2, g: f89a2402a841afc7bedce4fc8d6d110b18db450a, lagreal: 2 }
+          - { sha: bc1bc6ffd6523ec81bc27eb49b4b229d83827ec4, lag: 0, g: 36016c9fc35ef08d7ff5324315162db8a87a06ed, lagreal: 0 }
+          - { sha: bc1bc6ffd6523ec81bc27eb49b4b229d83827ec4, lag: 2, g: ecfbb42757e644fcedce3c0157ab2c2ba4821e02, lagreal: 2 }
+          - { sha: 36016c9fc35ef08d7ff5324315162db8a87a06ed, lag: 0, g: f89a2402a841afc7bedce4fc8d6d110b18db450a, lagreal: 0 }
+          - { sha: 36016c9fc35ef08d7ff5324315162db8a87a06ed, lag: 2, g: afe47e0e0d1e3ad31888b7a04e14dda076f644ba, lagreal: 2 }
+          - { sha: f89a2402a841afc7bedce4fc8d6d110b18db450a, lag: 0, g: ecfbb42757e644fcedce3c0157ab2c2ba4821e02, lagreal: 0 }
+          - { sha: f89a2402a841afc7bedce4fc8d6d110b18db450a, lag: 2, g: f6250f95577a7130043dfe9770d806cea506560c, lagreal: 2 }
+          - { sha: ecfbb42757e644fcedce3c0157ab2c2ba4821e02, lag: 0, g: afe47e0e0d1e3ad31888b7a04e14dda076f644ba, lagreal: 0 }
+          - { sha: ecfbb42757e644fcedce3c0157ab2c2ba4821e02, lag: 2, g: 3bc34d9d02a68ae1f4532c17115ba54e7e2afb0e, lagreal: 2 }
         include:
           - arm: old
             action: 73802441b60f94bba402fc6da5930df55cd0af6a
@@ -45,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: FalkorDB/FalkorDB
-          ref: ${{ matrix.sha }}
+          ref: ${{ matrix.case.sha }}
           fetch-depth: 0
           persist-credentials: false
           path: fdb
@@ -62,9 +71,11 @@ jobs:
       - name: Replay
         env:
           GH_TOKEN: ${{ github.token }}
-          S: ${{ matrix.sha }}
+          S: ${{ matrix.case.sha }}
           ARM: ${{ matrix.arm }}
-          LAG: ${{ matrix.lag }}
+          LAG: ${{ matrix.case.lag }}
+          G: ${{ matrix.case.g }}
+          LAGREAL: ${{ matrix.case.lagreal }}
           AURYN: ${{ matrix.auryn }}
         run: |
           set -euo pipefail
@@ -75,24 +86,11 @@ jobs:
           P=$(git rev-parse "$S^1"); H=$S
           M=$(git commit-tree "$S^{tree}" -p "$P" -p "$S" -m "Merge $S into $P")
           # G: the newest main commit at least LAG merges before P whose rust-push run uploaded the
-          # flow LCOVs (rust-push cancels a run a newer push overtakes: main's graph then lags too)
-          G=""; run=""; i=0
-          for c in $(git rev-list --first-parent -n 20 "$P"); do
-            if [ "$i" -ge "$LAG" ]; then
-              for r in $(gh api "repos/FalkorDB/FalkorDB/actions/runs?head_sha=$c&event=push&per_page=50"                     -q '.workflow_runs[] | select(.path == ".github/workflows/rust-push.yml") | .id'); do
-                n=$(gh api "repos/FalkorDB/FalkorDB/actions/runs/$r/artifacts?per_page=100" -q '[.artifacts[] | select(.name | startswith("auryn-lcov-")) | select(.expired | not)] | length')
-                if [ "$n" -gt 100 ]; then G=$c; run=$r; break; fi
-              done
-              [ -n "$G" ] && break
-            fi
-            i=$((i + 1))
-          done
-          [ -n "$G" ] || { echo "no recorded main commit found"; exit 1; }
-          LAGREAL=$i
-          echo "S=$S P=$P M=$M G=$G (lag $LAGREAL) run=$run"
-          LCOV=$RUNNER_TEMP/lcov; mkdir -p "$RUNNER_TEMP/raw" "$LCOV"
-          gh run download "$run" -R FalkorDB/FalkorDB -p 'auryn-lcov-*' -D "$RUNNER_TEMP/raw"
-          find "$RUNNER_TEMP/raw" -name '*.info' -exec cp {} "$LCOV/" \;
+          # flow LCOVs (precomputed; rust-push cancels a run a newer push overtakes, so main's graph
+          # lags then too). Its LCOVs: this fork's release `lcov`, one tarball per commit.
+          echo "S=$S P=$P M=$M G=$G (lag $LAGREAL)"
+          LCOV=$RUNNER_TEMP/lcov; mkdir -p "$LCOV"
+          curl -fsSL "https://github.com/swilly22/FalkorDB/releases/download/lcov/$G.tar.gz" | tar -xz -C "$LCOV"
           echo "LCOV files: $(ls "$LCOV" | wc -l)"
 
           git checkout -q "$G"
@@ -160,6 +158,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r-${{ matrix.sha }}-${{ matrix.arm }}-${{ matrix.lag }}
+          name: r-${{ matrix.case.sha }}-${{ matrix.arm }}-${{ matrix.case.lag }}
           path: ${{ runner.temp }}/result
           if-no-files-found: ignore
