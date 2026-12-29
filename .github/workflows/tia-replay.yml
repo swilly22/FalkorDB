@@ -71,8 +71,10 @@ jobs:
           ACT=$GITHUB_WORKSPACE/act
           cd "$GITHUB_WORKSPACE/fdb"
           git config user.email replay@example.com; git config user.name replay
-          P=$(git rev-parse "$S^1"); H=$(git rev-parse "$S^2"); G=$(git rev-parse "$P~$LAG")
-          echo "S=$S P=$P H=$H G=$G"
+          # S is a squash merge: H stands for the PR head (S itself), M for GitHub's merge commit of it onto P
+          P=$(git rev-parse "$S^1"); H=$S; G=$(git rev-parse "$P~$LAG")
+          M=$(git commit-tree "$S^{tree}" -p "$P" -p "$S" -m "Merge $S into $P")
+          echo "S=$S P=$P M=$M G=$G"
           run=$(gh api "repos/FalkorDB/FalkorDB/actions/runs?head_sha=$G&event=push&per_page=50" \
                 -q '[.workflow_runs[] | select(.path == ".github/workflows/rust-push.yml")][0].id')
           echo "rust-push run for G: $run"
@@ -105,10 +107,10 @@ jobs:
           phase push EVENT=push EVENT_ACTION= RUN_ALL_ABOVE=0 PR= BASE_SHA= PR_HEAD_SHA= GITHUB_SHA="$G"
           test -f "$RUNNER_TEMP/graph/store.db"
 
-          git checkout -q "$S"
+          git checkout -q "$M"
           rc=0
           phase pr EVENT=pull_request EVENT_ACTION=synchronize RUN_ALL_ABOVE=100000 PR=1 \
-            BASE_SHA="$P" PR_HEAD_SHA="$H" GITHUB_SHA="$S" || rc=$?
+            BASE_SHA="$P" PR_HEAD_SHA="$H" GITHUB_SHA="$M" || rc=$?
           out=$RUNNER_TEMP/pr/out
           runall=$(sed -n 's/^run-all=//p' "$out" | tail -1)
           testsfile=$(sed -n 's/^tests-file=//p' "$out" | tail -1)
